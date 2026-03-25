@@ -1,0 +1,145 @@
+{
+  "info": {
+    "name": "Velozity Global Solutions API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Multi-Tenant REST API — Technical Assessment Collection"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:3000/api/v1" },
+    { "key": "api_key", "value": "YOUR_API_KEY_FROM_SEED" },
+    { "key": "internal_key", "value": "dev-internal-key-change-in-prod" }
+  ],
+  "item": [
+    {
+      "name": "Tenants",
+      "item": [
+        {
+          "name": "Create Tenant",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/tenants",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"My Company\", \"ownerEmail\": \"owner@mycompany.com\"}"
+            },
+            "description": "Creates a new tenant with an Owner user and initial API key. The raw key is returned exactly once."
+          }
+        },
+        {
+          "name": "Get Current Tenant",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/tenants/me",
+            "header": [{ "key": "Authorization", "value": "Bearer {{api_key}}" }],
+            "description": "Returns the authenticated tenant and current user info."
+          }
+        },
+        {
+          "name": "List Users",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/tenants/me/users",
+            "header": [{ "key": "Authorization", "value": "Bearer {{api_key}}" }],
+            "description": "Lists all users within the authenticated tenant. Always scoped — never returns users from other tenants."
+          }
+        },
+        {
+          "name": "Invite User (Owner only)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/tenants/me/users",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{api_key}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"newuser@mycompany.com\", \"role\": \"MEMBER\"}"
+            },
+            "description": "Invites a user. Triggers an async email via the job queue. Returns 403 if not OWNER role."
+          }
+        },
+        {
+          "name": "Rotate API Key (Owner only)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/tenants/me/keys/rotate",
+            "header": [{ "key": "Authorization", "value": "Bearer {{api_key}}" }],
+            "description": "Rotates the current API key. Old key remains valid for 15 minutes. Triggers a security notification email."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Audit Trail",
+      "item": [
+        {
+          "name": "Query Audit Logs",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/audit?limit=20",
+              "query": [
+                { "key": "limit", "value": "20" },
+                { "key": "action", "value": "USER_INVITED", "disabled": true },
+                { "key": "resourceType", "value": "user", "disabled": true },
+                { "key": "from", "value": "2024-01-01T00:00:00Z", "disabled": true },
+                { "key": "to", "value": "2024-12-31T23:59:59Z", "disabled": true },
+                { "key": "after", "value": "CURSOR_ID_HERE", "disabled": true }
+              ]
+            },
+            "header": [{ "key": "Authorization", "value": "Bearer {{api_key}}" }],
+            "description": "Paginated audit log. Uses cursor-based pagination (pass `after` = ID of last entry). Filters: userId, action, resourceType, from, to."
+          }
+        },
+        {
+          "name": "Verify Audit Chain",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/audit/verify",
+            "header": [{ "key": "Authorization", "value": "Bearer {{api_key}}" }],
+            "description": "Recomputes the entire chain hash from scratch. Returns intact: true/false and the first tampered entry ID if compromised."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Observability",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/health",
+            "header": [{ "key": "X-Internal-Key", "value": "{{internal_key}}" }],
+            "description": "System health: DB, Redis, queue depths, average response time over 60s. Protected by X-Internal-Key."
+          }
+        },
+        {
+          "name": "Metrics",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/metrics",
+            "header": [{ "key": "X-Internal-Key", "value": "{{internal_key}}" }],
+            "description": "Per-tenant usage stats for current billing period: total requests, by endpoint, rate limit breaches, email success rate."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rate Limit Testing",
+      "item": [
+        {
+          "name": "Trigger Burst Limit (fire 51 rapid requests)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/tenants/me",
+            "header": [{ "key": "Authorization", "value": "Bearer {{api_key}}" }],
+            "description": "Send this request 51 times rapidly to trigger the burst limit (50 req/5s). The 51st should return 429 with tier: burst."
+          }
+        }
+      ]
+    }
+  ]
+}

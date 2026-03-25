@@ -1,0 +1,118 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MEMBER
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+  DEAD_LETTERED
+}
+
+model Tenant {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users            User[]
+  apiKeys          ApiKey[]
+  auditLogs        AuditLog[]
+  emailDeliveryLogs EmailDeliveryLog[]
+
+  @@map("tenants")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  tenantId  String
+  email     String
+  role      Role     @default(MEMBER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  apiKeys   ApiKey[]
+  auditLogs AuditLog[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@map("users")
+}
+
+model ApiKey {
+  id        String    @id @default(uuid())
+  tenantId  String
+  userId    String
+  keyHash   String    @unique
+  keyPrefix String    // First 8 chars of raw key for identification
+  isActive  Boolean   @default(true)
+  expiresAt DateTime? // Set on rotation: now() + 15 minutes
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  auditLogs AuditLog[]
+
+  @@index([tenantId])
+  @@index([keyHash])
+  @@map("api_keys")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  tenantId      String
+  userId        String?
+  apiKeyId      String?
+  action        String   // e.g. USER_CREATED, KEY_ROTATED, TENANT_CREATED
+  resourceType  String   // e.g. user, api_key, tenant
+  resourceId    String
+  previousValue Json?
+  newValue      Json?
+  ipAddress     String
+  chainHash     String
+  createdAt     DateTime @default(now())
+
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user     User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  apiKey   ApiKey? @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([userId])
+  @@index([action])
+  @@index([resourceType])
+  @@map("audit_logs")
+}
+
+model EmailDeliveryLog {
+  id           String      @id @default(uuid())
+  tenantId     String
+  recipient    String
+  template     String
+  status       EmailStatus @default(PENDING)
+  attemptCount Int         @default(0)
+  previewUrl   String?
+  errorMessage String?
+  jobId        String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([status])
+  @@map("email_delivery_logs")
+}
